@@ -106,4 +106,16 @@ export class GitLabAdapter implements StorageAdapter {
             sha: item.id,
         }));
     }
+
+    async connect(): Promise<void> {
+        await axios.get(`${this.baseUrl}/user`, {
+            headers: {
+                "PRIVATE-TOKEN": this.options.token,
+            },
+        });
+    }
+
+    async disconnect(): Promise<void> {
+        this.options.token = "";
+    }
 }

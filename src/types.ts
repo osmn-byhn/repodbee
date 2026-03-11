@@ -29,6 +29,8 @@ export interface StorageAdapter {
   ): Promise<{ sha: string }>;
   delete(path: string, options: { sha: string; message: string }): Promise<void>;
   list(path: string): Promise<{ name: string; type: "file" | "dir"; sha: string }[]>;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
 }
 
 export interface JsonDb<T = any> {
@@ -43,6 +45,8 @@ export interface JsonDb<T = any> {
   deleteById(id: string, message?: string): Promise<{ success: boolean }>;
   getById(id: string): Promise<T | null>;
   get(query: any): Promise<T[]>;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
 }
 
 export interface JsonDbOptions<T = any> {
@@ -61,6 +65,8 @@ export interface RepodbeeOptions {
 
 export interface Repodbee {
   collection<T = any>(path: string, schema?: Schema): JsonDb<T>;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
 }
 
 // GitHub specific options

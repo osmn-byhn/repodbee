@@ -90,12 +90,20 @@ export class BitbucketAdapter implements StorageAdapter {
             headers: this.authHeaders,
         });
 
-        if (!res.data.values) throw new Error("Yol bir dizin değil.");
-
         return res.data.values.map((item: any) => ({
             name: item.path.split("/").pop(),
             type: (item.type === "commit_directory" || item.type === "directory") ? "dir" : "file",
             sha: "",
         }));
+    }
+
+    async connect(): Promise<void> {
+        await axios.get(`${this.baseUrl}/user`, {
+            headers: this.authHeaders,
+        });
+    }
+
+    async disconnect(): Promise<void> {
+        this.options.token = "";
     }
 }

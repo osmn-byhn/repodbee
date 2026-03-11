@@ -264,7 +264,26 @@ export function createJsonDb<T = any>(opts: JsonDbOptions<T>): JsonDb<T> {
     return [];
   }
 
-  return { read, write, update, create, updateById, deleteById, getById, get };
+  async function connect(): Promise<void> {
+    await adapter.connect();
+  }
+
+  async function disconnect(): Promise<void> {
+    await adapter.disconnect();
+  }
+
+  return {
+    read,
+    write,
+    update,
+    create,
+    updateById,
+    deleteById,
+    getById,
+    get,
+    connect,
+    disconnect,
+  };
 }
 
 export function createRepodbee(opts: RepodbeeOptions): Repodbee {
@@ -273,6 +292,12 @@ export function createRepodbee(opts: RepodbeeOptions): Repodbee {
   return {
     collection<T = any>(path: string, schema?: Schema): JsonDb<T> {
       return createJsonDb<T>({ adapter, path, schema, commitMessage });
+    },
+    async connect(): Promise<void> {
+      await adapter.connect();
+    },
+    async disconnect(): Promise<void> {
+      await adapter.disconnect();
     },
   };
 }

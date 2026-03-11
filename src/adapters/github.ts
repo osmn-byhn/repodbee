@@ -113,4 +113,15 @@ export class GitHubAdapter implements StorageAdapter {
             sha: item.sha,
         }));
     }
+
+    async connect(): Promise<void> {
+        await request("GET /user", {
+            baseUrl: this.baseUrl,
+            headers: { authorization: this.auth },
+        });
+    }
+
+    async disconnect(): Promise<void> {
+        this.auth = "";
+    }
 }

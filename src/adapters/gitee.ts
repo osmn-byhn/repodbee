@@ -94,4 +94,16 @@ export class GiteeAdapter implements StorageAdapter {
             sha: item.sha,
         }));
     }
+
+    async connect(): Promise<void> {
+        await axios.get(`${this.baseUrl}/user`, {
+            params: {
+                access_token: this.options.token,
+            },
+        });
+    }
+
+    async disconnect(): Promise<void> {
+        this.options.token = "";
+    }
 }

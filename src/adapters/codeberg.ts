@@ -107,4 +107,16 @@ export class CodebergAdapter implements StorageAdapter {
             sha: item.sha,
         }));
     }
+
+    async connect(): Promise<void> {
+        await axios.get(`${this.baseUrl}/user`, {
+            headers: {
+                Authorization: `token ${this.options.token}`,
+            },
+        });
+    }
+
+    async disconnect(): Promise<void> {
+        this.options.token = "";
+    }
 }
