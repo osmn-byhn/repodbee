@@ -71,4 +71,46 @@ export class GitHubAdapter implements StorageAdapter {
         }
         return { sha: res.data.content.sha };
     }
+
+    async delete(
+        path: string,
+        options: { sha: string; message: string },
+    ): Promise<void> {
+        const { owner, repo, branch = "main" } = this.options;
+
+        await request("DELETE /repos/{owner}/{repo}/contents/{path}", {
+            baseUrl: this.baseUrl,
+            headers: { authorization: this.auth },
+            owner,
+            repo,
+            path,
+            branch,
+            message: options.message,
+            sha: options.sha,
+        });
+    }
+
+    async list(
+        path: string,
+    ): Promise<{ name: string; type: "file" | "dir"; sha: string }[]> {
+        const { owner, repo, branch = "main" } = this.options;
+        const res = await request("GET /repos/{owner}/{repo}/contents/{path}", {
+            baseUrl: this.baseUrl,
+            headers: { authorization: this.auth },
+            owner,
+            repo,
+            path,
+            ref: branch,
+        });
+
+        if (!Array.isArray(res.data)) {
+            throw new Error("Yol bir dizin değil.");
+        }
+
+        return res.data.map((item: any) => ({
+            name: item.name,
+            type: item.type as "file" | "dir",
+            sha: item.sha,
+        }));
+    }
 }

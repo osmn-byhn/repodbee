@@ -63,4 +63,47 @@ export class GitLabAdapter implements StorageAdapter {
 
         return { sha: res.data.commit_id };
     }
+
+    async delete(
+        path: string,
+        options: { sha: string; message: string },
+    ): Promise<void> {
+        const { projectId, branch = "main" } = this.options;
+        const encodedPath = encodeURIComponent(path);
+        const url = `${this.baseUrl}/projects/${projectId}/repository/files/${encodedPath}`;
+
+        await axios.delete(url, {
+            data: {
+                branch,
+                commit_message: options.message,
+                last_commit_id: options.sha,
+            },
+            headers: {
+                "PRIVATE-TOKEN": this.options.token,
+            },
+        });
+    }
+
+    async list(
+        path: string,
+    ): Promise<{ name: string; type: "file" | "dir"; sha: string }[]> {
+        const { projectId, branch = "main" } = this.options;
+        const url = `${this.baseUrl}/projects/${projectId}/repository/tree`;
+
+        const res = await axios.get(url, {
+            params: {
+                path,
+                ref: branch,
+            },
+            headers: {
+                "PRIVATE-TOKEN": this.options.token,
+            },
+        });
+
+        return res.data.map((item: any) => ({
+            name: item.name,
+            type: item.type === "tree" ? "dir" : "file",
+            sha: item.id,
+        }));
+    }
 }

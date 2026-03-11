@@ -2,7 +2,7 @@ import axios from "axios";
 import { StorageAdapter, StorageFile, CodebergAdapterOptions } from "../types.js";
 
 export class CodebergAdapter implements StorageAdapter {
-    private baseUrl = "https://codeberg.org/api/v1";
+    private baseUrl = "https://codeberg.org/api/";
 
     constructor(private options: CodebergAdapterOptions) {
         if (!options.token) throw new Error("Codeberg access token zorunlu");
@@ -61,5 +61,50 @@ export class CodebergAdapter implements StorageAdapter {
         );
 
         return { sha: res.data.content.sha };
+    }
+
+    async delete(
+        path: string,
+        options: { sha: string; message: string },
+    ): Promise<void> {
+        const { owner, repo, branch = "main" } = this.options;
+        const url = `${this.baseUrl}/repos/${owner}/${repo}/contents/${path}`;
+
+        await axios.delete(url, {
+            params: {
+                sha: options.sha,
+                message: options.message,
+                branch,
+            },
+            headers: {
+                Authorization: `token ${this.options.token}`,
+            },
+        });
+    }
+
+    async list(
+        path: string,
+    ): Promise<{ name: string; type: "file" | "dir"; sha: string }[]> {
+        const { owner, repo, branch = "main" } = this.options;
+        const url = `${this.baseUrl}/repos/${owner}/${repo}/contents/${path}`;
+
+        const res = await axios.get(url, {
+            headers: {
+                Authorization: `token ${this.options.token}`,
+            },
+            params: {
+                ref: branch,
+            },
+        });
+
+        if (!Array.isArray(res.data)) {
+            throw new Error("Yol bir dizin değil.");
+        }
+
+        return res.data.map((item: any) => ({
+            name: item.name,
+            type: item.type as "file" | "dir",
+            sha: item.sha,
+        }));
     }
 }

@@ -3,6 +3,7 @@ import { GitLabAdapter } from "./adapters/gitlab.js";
 import { BitbucketAdapter } from "./adapters/bitbucket.js";
 import { GiteeAdapter } from "./adapters/gitee.js";
 import { CodebergAdapter } from "./adapters/codeberg.js";
+import { validate, applyDefaults, CollectionManager } from "./core/collection.js";
 import type {
   JsonDb,
   JsonDbOptions,
@@ -15,68 +16,54 @@ import type {
 const DEFAULT_COMMIT_MSG = (action: string) => `chore: ${action} via repodbee`;
 
 export function createJsonDb<T = any>(opts: JsonDbOptions<T>): JsonDb<T> {
-  const { adapter, path, schema, commitMessage = DEFAULT_COMMIT_MSG } = opts;
+  const {
+    adapter,
+    path = "db.json",
+    schema,
+    commitMessage = DEFAULT_COMMIT_MSG,
+    directoryMode = false,
+    indexes = [],
+  } = opts;
 
-  function validate(data: any) {
-    if (!schema) return;
-
-    for (const key in schema) {
-      const config = schema[key];
-      const value = data[key];
-
-      if (config.required && (value === undefined || value === null)) {
-        throw new Error(`Alan zorunlu: ${key}`);
-      }
-
-      if (value !== undefined && value !== null) {
-        const actualType = Array.isArray(value) ? "array" : typeof value;
-        if (config.type === "date") {
-          if (isNaN(Date.parse(value))) {
-            throw new Error(`Geçersiz tarih formatı: ${key}`);
-          }
-        } else if (actualType !== config.type) {
-          throw new Error(
-            `Tip hatası: ${key} alanı '${config.type}' bekliyor, ancak '${actualType}' geldi`,
-          );
-        }
-      }
-    }
-  }
-
-  function applyDefaults(data: any): T {
-    if (!schema) return data;
-    const result = { ...data };
-
-    for (const key in schema) {
-      const config = schema[key];
-      if (
-        (result[key] === undefined || result[key] === null) &&
-        config.default !== undefined
-      ) {
-        result[key] =
-          typeof config.default === "function"
-            ? config.default()
-            : config.default;
-      }
-    }
-
-    return result as T;
-  }
+  const indexPath = directoryMode ? `${path}/_index.json` : path;
 
   async function read(): Promise<T> {
+    if (directoryMode) {
+      const files = await adapter.list(path);
+      const dataFiles = files.filter(
+        (f) =>
+          f.type === "file" && f.name.endsWith(".json") && f.name !== "_index.json",
+      );
+
+      const items = await Promise.all(
+        dataFiles.map(async (f) => {
+          const { content } = await adapter.read(`${path}/${f.name}`);
+          return JSON.parse(content);
+        }),
+      );
+      return items as any;
+    }
+
     const { content } = await adapter.read(path);
     try {
-      const decoded =
-        content === "{}" ? applyDefaults({}) : JSON.parse(content);
-      return decoded as T;
+      if (content === "{}" || content === "") {
+        return applyDefaults({}, schema) as T;
+      }
+      return JSON.parse(content);
     } catch {
       throw new Error("JSON parse hatası – dosya bozulmuş olabilir");
     }
   }
 
   async function write(data: T, customMsg?: string): Promise<{ sha: string }> {
-    validate(data);
-    const finalData = applyDefaults(data);
+    if (directoryMode) {
+      throw new Error(
+        "Directory mode'da tüm koleksiyonu tek seferde yazamazsınız. create veya updateById kullanın.",
+      );
+    }
+
+    validate(data, schema);
+    const finalData = applyDefaults(data, schema);
     const content = JSON.stringify(finalData, null, 2);
 
     const { sha: currentSha } = await adapter.read(path);
@@ -98,7 +85,186 @@ export function createJsonDb<T = any>(opts: JsonDbOptions<T>): JsonDb<T> {
     return write(next, message);
   }
 
-  return { read, write, update };
+  async function getIndex(): Promise<any[]> {
+    if (!directoryMode) return [];
+    try {
+      const { content } = await adapter.read(indexPath);
+      return JSON.parse(content);
+    } catch {
+      return [];
+    }
+  }
+
+  async function updateIndex(
+    item: any,
+    action: "add" | "update" | "delete",
+  ): Promise<void> {
+    if (!directoryMode || indexes.length === 0) return;
+
+    const indexData = await getIndex();
+    const indexEntry = { _id: item._id };
+    indexes.forEach((field) => {
+      (indexEntry as any)[field] = item[field];
+    });
+
+    let nextIndex;
+    if (action === "add") {
+      nextIndex = [...indexData, indexEntry];
+    } else if (action === "update") {
+      nextIndex = indexData.map((i) => (i._id === item._id ? indexEntry : i));
+    } else {
+      nextIndex = indexData.filter((i) => i._id !== item._id);
+    }
+
+    const { sha } = await adapter.read(indexPath);
+    await adapter.write(JSON.stringify(nextIndex, null, 2), {
+      path: indexPath,
+      sha: sha || undefined,
+      message: commitMessage("index update"),
+    });
+  }
+
+  async function create(data: any, customMsg?: string): Promise<any> {
+    const finalItem = CollectionManager.createItem(data, schema) as any;
+
+    if (directoryMode) {
+      const itemPath = `${path}/${finalItem._id}.json`;
+      await adapter.write(JSON.stringify(finalItem, null, 2), {
+        path: itemPath,
+        message: customMsg || commitMessage("create"),
+      });
+      await updateIndex(finalItem, "add");
+      return finalItem;
+    }
+
+    const current = await read();
+    const collection = Array.isArray(current) ? current : [];
+    (collection as any).push(finalItem);
+    await write(collection as T, customMsg || commitMessage("create"));
+
+    return finalItem;
+  }
+
+  async function updateById(
+    id: string,
+    data: Partial<T>,
+    customMsg?: string,
+  ): Promise<any> {
+    if (directoryMode) {
+      const itemPath = `${path}/${id}.json`;
+      const { content, sha } = await adapter.read(itemPath);
+      const currentItem = JSON.parse(content);
+
+      const updatedItem = CollectionManager.updateItem(
+        id,
+        currentItem,
+        data,
+        schema,
+      );
+
+      await adapter.write(JSON.stringify(updatedItem, null, 2), {
+        path: itemPath,
+        sha,
+        message: customMsg || commitMessage("update"),
+      });
+      await updateIndex(updatedItem, "update");
+      return updatedItem;
+    }
+
+    const current = await read();
+    if (!Array.isArray(current)) {
+      throw new Error("Veritabanı bir koleksiyon (array) değil.");
+    }
+
+    const index = current.findIndex((item: any) => item._id === id);
+    if (index === -1) {
+      throw new Error(`Belge bulunamadı: ${id}`);
+    }
+
+    const updatedItem = CollectionManager.updateItem(
+      id,
+      current[index],
+      data,
+      schema,
+    );
+
+    current[index] = updatedItem;
+    await write(current as T, customMsg || commitMessage("update"));
+
+    return updatedItem;
+  }
+
+  async function deleteById(
+    id: string,
+    customMsg?: string,
+  ): Promise<{ success: boolean }> {
+    if (directoryMode) {
+      const itemPath = `${path}/${id}.json`;
+      const { sha } = await adapter.read(itemPath);
+      await adapter.delete(itemPath, {
+        sha: sha!,
+        message: customMsg || commitMessage("delete"),
+      });
+      await updateIndex({ _id: id }, "delete");
+      return { success: true };
+    }
+
+    const current = await read();
+    if (!Array.isArray(current)) {
+      throw new Error("Veritabanı bir koleksiyon (array) değil.");
+    }
+
+    const initialLength = current.length;
+    const filtered = current.filter((item: any) => item._id !== id);
+
+    if (filtered.length === initialLength) {
+      throw new Error(`Belge bulunamadı: ${id}`);
+    }
+
+    await write(filtered as T, customMsg || commitMessage("delete"));
+    return { success: true };
+  }
+
+  async function getById(id: string): Promise<T | null> {
+    if (directoryMode) {
+      try {
+        const { content } = await adapter.read(`${path}/${id}.json`);
+        return JSON.parse(content);
+      } catch {
+        return null;
+      }
+    }
+    const current = await read();
+    if (Array.isArray(current)) {
+      return current.find((item: any) => item._id === id) || null;
+    }
+    return null;
+  }
+
+  async function get(query: any): Promise<T[]> {
+    if (directoryMode && indexes.length > 0) {
+      const indexData = await getIndex();
+      const filteredIds = indexData
+        .filter((i) => CollectionManager.matches(i, query))
+        .map((i) => i._id);
+
+      const items = await Promise.all(
+        filteredIds.map(async (id) => {
+          const { content } = await adapter.read(`${path}/${id}.json`);
+          return JSON.parse(content);
+        }),
+      );
+      return items as any;
+    }
+
+    const current = await read();
+    if (Array.isArray(current)) {
+      return current.filter((item: any) => CollectionManager.matches(item, query));
+    }
+    return [];
+  }
+
+  return { read, write, update, create, updateById, deleteById, getById, get };
 }
 
 export function createRepodbee(opts: RepodbeeOptions): Repodbee {

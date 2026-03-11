@@ -53,4 +53,45 @@ export class GiteeAdapter implements StorageAdapter {
 
         return { sha: res.data.content.sha };
     }
+
+    async delete(
+        path: string,
+        options: { sha: string; message: string },
+    ): Promise<void> {
+        const { owner, repo, branch = "master" } = this.options;
+        const url = `${this.baseUrl}/repos/${owner}/${repo}/contents/${path}`;
+
+        await axios.delete(url, {
+            params: {
+                access_token: this.options.token,
+                sha: options.sha,
+                message: options.message,
+                branch,
+            },
+        });
+    }
+
+    async list(
+        path: string,
+    ): Promise<{ name: string; type: "file" | "dir"; sha: string }[]> {
+        const { owner, repo, branch = "master" } = this.options;
+        const url = `${this.baseUrl}/repos/${owner}/${repo}/contents/${path}`;
+
+        const res = await axios.get(url, {
+            params: {
+                access_token: this.options.token,
+                ref: branch,
+            },
+        });
+
+        if (!Array.isArray(res.data)) {
+            throw new Error("Yol bir dizin değil.");
+        }
+
+        return res.data.map((item: any) => ({
+            name: item.name,
+            type: item.type as "file" | "dir",
+            sha: item.sha,
+        }));
+    }
 }

@@ -58,4 +58,44 @@ export class BitbucketAdapter implements StorageAdapter {
 
         return { sha: "" };
     }
+
+    async delete(path: string, options: { message: string }): Promise<void> {
+        const {
+            workspace,
+            repoSlug,
+            branch = "main",
+        } = this.options;
+        const url = `${this.baseUrl}/repositories/${workspace}/${repoSlug}/src`;
+
+        const form = new FormData();
+        form.append("message", options.message);
+        form.append("branch", branch);
+        form.append("files", path); // Deleting files in Bitbucket via src endpoint
+
+        await axios.post(url, form, {
+            headers: {
+                ...this.authHeaders,
+                ...form.getHeaders(),
+            },
+        });
+    }
+
+    async list(
+        path: string,
+    ): Promise<{ name: string; type: "file" | "dir"; sha: string }[]> {
+        const { workspace, repoSlug, branch = "main" } = this.options;
+        const url = `${this.baseUrl}/repositories/${workspace}/${repoSlug}/src/${branch}/${path}`;
+
+        const res = await axios.get(url, {
+            headers: this.authHeaders,
+        });
+
+        if (!res.data.values) throw new Error("Yol bir dizin değil.");
+
+        return res.data.values.map((item: any) => ({
+            name: item.path.split("/").pop(),
+            type: (item.type === "commit_directory" || item.type === "directory") ? "dir" : "file",
+            sha: "",
+        }));
+    }
 }

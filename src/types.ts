@@ -27,13 +27,8 @@ export interface StorageAdapter {
     content: string,
     options: { path?: string; sha?: string; message: string },
   ): Promise<{ sha: string }>;
-}
-
-export interface JsonDbOptions<T = any> {
-  adapter: StorageAdapter;
-  path?: string;
-  schema?: Schema;
-  commitMessage?: (action: string) => string;
+  delete(path: string, options: { sha: string; message: string }): Promise<void>;
+  list(path: string): Promise<{ name: string; type: "file" | "dir"; sha: string }[]>;
 }
 
 export interface JsonDb<T = any> {
@@ -43,6 +38,20 @@ export interface JsonDb<T = any> {
     updater: (current: T) => T | Promise<T>,
     message?: string,
   ): Promise<{ sha: string }>;
+  create(data: any, message?: string): Promise<any>;
+  updateById(id: string, data: Partial<T>, message?: string): Promise<any>;
+  deleteById(id: string, message?: string): Promise<{ success: boolean }>;
+  getById(id: string): Promise<T | null>;
+  get(query: any): Promise<T[]>;
+}
+
+export interface JsonDbOptions<T = any> {
+  adapter: StorageAdapter;
+  path?: string;
+  schema?: Schema;
+  commitMessage?: (action: string) => string;
+  directoryMode?: boolean;
+  indexes?: string[];
 }
 
 export interface RepodbeeOptions {
