@@ -1,0 +1,100 @@
+export type SchemaFieldType =
+  | "string"
+  | "number"
+  | "boolean"
+  | "object"
+  | "array"
+  | "date";
+
+export interface SchemaField {
+  type: SchemaFieldType;
+  required?: boolean;
+  default?: any;
+}
+
+export interface Schema {
+  [key: string]: SchemaField;
+}
+
+export interface StorageFile {
+  content: string;
+  sha?: string;
+}
+
+export interface StorageAdapter {
+  read(path?: string): Promise<StorageFile>;
+  write(
+    content: string,
+    options: { path?: string; sha?: string; message: string },
+  ): Promise<{ sha: string }>;
+}
+
+export interface JsonDbOptions<T = any> {
+  adapter: StorageAdapter;
+  path?: string;
+  schema?: Schema;
+  commitMessage?: (action: string) => string;
+}
+
+export interface JsonDb<T = any> {
+  read(): Promise<T>;
+  write(data: T, message?: string): Promise<{ sha: string }>;
+  update(
+    updater: (current: T) => T | Promise<T>,
+    message?: string,
+  ): Promise<{ sha: string }>;
+}
+
+export interface RepodbeeOptions {
+  adapter: StorageAdapter;
+  commitMessage?: (action: string) => string;
+}
+
+export interface Repodbee {
+  collection<T = any>(path: string, schema?: Schema): JsonDb<T>;
+}
+
+// GitHub specific options
+export interface GitHubAdapterOptions {
+  owner: string;
+  repo: string;
+  path: string;
+  token: string;
+  branch?: string;
+}
+
+// Bitbucket specific options
+export interface BitbucketAdapterOptions {
+  workspace: string;
+  repoSlug: string;
+  path: string;
+  token: string; // App password or OAuth token
+  branch?: string;
+}
+
+// Gitee specific options
+export interface GiteeAdapterOptions {
+  owner: string;
+  repo: string;
+  path: string;
+  token: string; // Personal Access Token
+  branch?: string;
+}
+
+// Codeberg/Gitea specific options
+export interface CodebergAdapterOptions {
+  owner: string;
+  repo: string;
+  path: string;
+  token: string; // Personal Access Token
+  branch?: string;
+}
+
+// GitLab specific options
+export interface GitLabAdapterOptions {
+  projectId: string | number;
+  path: string;
+  token: string; // Private Token or Personal Access Token
+  branch?: string;
+  baseUrl?: string; // For self-hosted GitLab instances
+}

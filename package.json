@@ -1,0 +1,65 @@
+{
+  "name": "@osmn-byhn/repodbee",
+  "version": "1.0.0",
+  "main": "index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "description": "Serverless JSON database powered by GitHub repository. Read, write, and atomically update JSON files via GitHub API – no external DB needed.",
+  "type": "module",
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "dev": "tsup src/index.ts --format cjs,esm --watch --dts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "github",
+    "json",
+    "database",
+    "file",
+    "forge",
+    "serverless",
+    "nosql",
+    "gitlab",
+    "bitbucket",
+    "github-actions",
+    "github-workflows"
+  ],
+  "author": "osmn-byhn",
+  "homepage": "https://repodbee.osmanbeyhan.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/osmn-byhn/repodbee.git"
+  },
+  "bugs": {
+    "url": "https://github.com/osmn-byhn/repodbee/issues"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=16"
+  },
+  "files": [
+    "dist",
+    "index.js",
+    "index.d.ts"
+  ],
+  "funding": {
+    "url": "https://github.com/sponsors/osmn-byhn"
+  },
+  "devDependencies": {
+    "@types/node": "^25.4.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@octokit/request": "^10.0.8",
+    "axios": "^1.13.6",
+    "form-data": "^4.0.5"
+  }
+}
